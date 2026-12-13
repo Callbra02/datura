@@ -10,7 +10,7 @@ public enum CrouchInput
 // Types of stances
 public enum Stance
 {
-    Stand, Crouch, Slide, Wallride
+    Stand, Crouch, Slide
 }
 
 // Struct to hold character state variables
@@ -20,8 +20,6 @@ public struct CharacterState
     public Stance Stance;
     public Vector3 Velocity;
     public Vector3 Acceleration;
-    public bool TouchingLeftWall;
-    public bool TouchingRightWall;
 }
 
 // Struct that holds all relavent character input variables
@@ -29,23 +27,20 @@ public struct CharacterInput
 {
     public Quaternion Rotation;
     public Vector2 Move;
-    public bool Dash;
     public bool Jump;
     public bool JumpSustain;
     public CrouchInput Crouch;
-    public bool WallRide;
 }
 
 // Player character, Inherits from ICharacterController, requires overloaded methods to be created
 public class PlayerCharacter : MonoBehaviour, ICharacterController
 {
-
     [SerializeField] private KinematicCharacterMotor motor;
     [SerializeField] private Transform root;
     [SerializeField] private Transform cameraTarget;
-
+    
     [Header("Movement Settings")]
-    [Space][SerializeField] private float walkSpeed = 20.0f;
+    [Space] [SerializeField] private float walkSpeed = 20.0f;
     [SerializeField] private float crouchSpeed = 7.5f;
     [SerializeField] private float walkResponse = 25.0f;
     [SerializeField] private float crouchResponse = 20.0f;
@@ -76,62 +71,26 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
     [Range(0.1f, 1.0f)] [SerializeField] private float standCameraTargetHeight = 0.9f;
     [Range(0.1f, 1.0f)] [SerializeField] private float crouchCameraTargetHeight = 0.7f;
 
-    [Header("Dash Settings")]
-    [SerializeField] private float dashForce = 7.0f;
-    [SerializeField] private float dashDelay = 2.0f;
-
-    [Header("Killzone")] 
-    [SerializeField] private LayerMask killzoneLayer;
-    
-    [Header("Spawn")]
-    public Transform spawnLocation;
-    [SerializeField] private LayerMask spawnRelocationLayer;
-    
-    [Header("Wallride Settings")]
-    [SerializeField] private float wallrideGravity = -15.0f;
-    [SerializeField] private float wallrideJumpForce = 20.0f;
-    [SerializeField] private float wallrideSpeed = 8.0f;
-    [SerializeField] private float wallrideStickForce = 5.0f;
-    [SerializeField] private float wallrideDuration = 2.0f;
-    [SerializeField] private float wallDetectionRange = 0.6f;
-    
-    [Header("Exposed Debug Vars")] 
-    public Vector3 PlayerVelocity;
 
     private CharacterState _state;
     private CharacterState _tempState;
     private CharacterState _lastState;  
     
+    
+
     private Quaternion _requestedRotation;
     private Vector3 _requestedMovement;
     private bool _requestedJump;
     private bool _requestedSustainedJump;
     private bool _requestedCrouch;
     private bool _requestedCrouchInAir;
-    private bool _requestedWallride;
-    
-    // Dash
-    private bool _requestedDash;
+    private bool _crouchPressed;
 
-    // Wallride 
-    private bool _canWallRide;
-    private bool _wallrideHoldToggle = false;
-    private bool _canWallJump;
-    private Vector3 _wallNormal;
-    private float _wallrideTimer;
-    private bool _requestedWallJump;
-    private bool _wallrideWallsPresent;
-    
     private float _timeSinceLastGround;
     private float _timeSinceJumpRequest;
-    private float _timeSinceDashRequest;
-    private float _timeSinceWallRideRequest;
-    private float _timeSinceWallJumpRequest;
     private bool _ungroundedDueToJump;
 
     private Collider[] _uncrouchOverlapResults;
-
-    private CharacterInput _debuginput;
     
     
     public void Initialize()
@@ -139,41 +98,24 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
         // Set state to standing
         _state.Stance = Stance.Stand;
         _lastState = _state;
-
-        if (spawnLocation == null)
-        {
-            spawnLocation = GameObject.FindGameObjectWithTag("PlayerSpawn").transform;
-        }
         
-        // Create new overlap collider results for uncrouch
         _uncrouchOverlapResults = new Collider[8];
         
         // Set character controller to this instance
         motor.CharacterController = this;
     }
-    
+
     public void UpdateInput(CharacterInput input)
     {
-        // For debug boxes ongui in editor
-        _debuginput = input;
-        
         // Get requested input
         _requestedRotation = input.Rotation;
         _requestedMovement = new Vector3(input.Move.x, 0.0f, input.Move.y);
         _requestedMovement = Vector3.ClampMagnitude(_requestedMovement, 1.0f);
         _requestedMovement = input.Rotation * _requestedMovement;
-        //_requestedDash = input.Dash;
         
         // If we want to jump, set request jump var accordingly
         bool wasRequestingJump = _requestedJump;
         _requestedJump = _requestedJump || input.Jump;
-
-        _requestedDash = _requestedDash || input.Dash;
-
-        _requestedWallJump = _requestedWallJump || input.Jump && _state.Stance == Stance.Wallride;
-
-        _requestedWallride = input.WallRide && _wallrideWallsPresent; //_requestedWallride || input.WallRide;
-        //_requestedWallJump = input.Jump;
         
         // Ground timer reset for coyote time
         if (_requestedJump && !wasRequestingJump)
@@ -193,6 +135,7 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
             CrouchInput.Crouch => true,
             CrouchInput.UnCrouch => false
         };
+        
 
         // if we havent crouched and want to, toggle based on air state
         if (_requestedCrouch && !wasRequestingCrouch)
@@ -203,17 +146,15 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
         {
             _requestedCrouchInAir = false;
         }
+        
+        _crouchPressed = _requestedCrouch && !wasRequestingCrouch;
     }
 
-    // Updates the camera target height, as well as adjusting the actual player bounding box
-    // Meshes will scale as well assuming that the mesh is rooted on the character root
     public void UpdateBody(float deltaTime)
     {
-        // Get current height
         float currentHeight = motor.Capsule.height;
         float normalizedHeight = currentHeight / standHeight;
         
-        // Camera height relative to current height
         float cameraTargetHeight = currentHeight * (_state.Stance is Stance.Stand ? standCameraTargetHeight : crouchCameraTargetHeight);
 
         Vector3 rootTargetScale = new Vector3(1.0f, normalizedHeight, 1.0f);
@@ -228,101 +169,65 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
 
     }
 
-    // Takes the current rotation, checks for the forward vector on a flat plane
     public void UpdateRotation(ref Quaternion currentRotation, float deltaTime)
     {
-        // forward vector (relative to a flat plane, no vertical component)
         Vector3 forward = Vector3.ProjectOnPlane(_requestedRotation * Vector3.forward, motor.CharacterUp);
         
         if (forward != Vector3.zero)
             currentRotation = Quaternion.LookRotation(forward, motor.CharacterUp);
     }
-    
+
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime)
     {
         _state.Acceleration = Vector3.zero;
-        
-        HandleWallRideRayCasts();
-        
-        // If on stable ground
+        // Slides only applicable on ground state 
         if (motor.GroundingStatus.IsStableOnGround)
         {
-            HandleStableGroundVelocity(ref currentVelocity, deltaTime);
+            // Reset last ground tracker for coyote time
+            _timeSinceLastGround = 0.0f;
+            _ungroundedDueToJump = false;
+            // Snap requested movement dir to angle of surface char is on
+            Vector3 groundedMovement = motor.GetDirectionTangentToSurface(direction: _requestedMovement,
+                surfaceNormal: motor.GroundingStatus.GroundNormal) * _requestedMovement.magnitude;
+
+            
+            // Start sliding
+            HandleSlideVelocity(ref currentVelocity, groundedMovement, deltaTime);
+            
+            // Standing / Crouching movement
+            if (_state.Stance is Stance.Stand or Stance.Crouch)
+            {
+                HandleGroundMovement(ref currentVelocity, deltaTime);
+            }
+            // Sliding movement
+            else
+            {
+                // Friction
+                currentVelocity -= currentVelocity * (slideFriction * deltaTime);
+                
+                // Slope 
+                HandleSlideSlope(ref currentVelocity, deltaTime);
+                
+                // Steering
+                HandleSlideSteering(ref currentVelocity, groundedMovement, deltaTime);
+                
+                // Stop - This is what is responsible for the slide boosting bug | possible feature :D 
+                if (currentVelocity.magnitude < slideEndSpeed)
+                {
+                    _state.Stance = Stance.Crouch;
+                }
+            }
         }
         // in air
         else
         {
-            
-            // if we can wallride and requested wallride AND are not currently wallriding, wallride
-            if (_canWallRide && _requestedWallride &&
-                _state.Stance != Stance.Wallride)
-            {
-                ////Debug.Log("Swap to wallride, reset wallride timer");
-                _state.Stance = Stance.Wallride;
-                _wallrideTimer = 0f;
-            }
-
-            // If we can wallride and stance is wallride, handle wallride vel, otherwise handle normal air velocity
-            if (_state.Stance == Stance.Wallride && _canWallRide)
-            {
-                ////Debug.Log("STANCE WALLRIDE" + $" {_state.Stance}");
-                HandleWallrideVelocity(ref currentVelocity, deltaTime);
-                
-            }
-            else
-            {
-                HandleAirVelocity(ref currentVelocity, deltaTime);
-            }
-        }
-
-        HandleJumpRequest(ref currentVelocity, deltaTime);
-        
-        HandleDashRequest(ref currentVelocity, deltaTime);
-        
-        PlayerVelocity = currentVelocity;
-
-    }
-
-    private void HandleWallJumpRequest(ref Vector3 currentVelocity, float deltaTime)
-    {
-        if (_requestedWallJump && _canWallJump)// && _state.Stance == Stance.Wallride)
-        {
-            // disable jump and wall ride
-            _requestedJump = false;
-            _requestedWallJump = false;
-
-            _canWallJump = false;
-            _canWallRide = false;
-            
-            // Reset timer
-            _wallrideTimer = 0f;    
-            
-            // Set stance to stand
-            //Debug.Log("WALL JUMP STANCE TO STAND");
-            _state.Stance = Stance.Stand;
-
-            // Force unground for velocity input
-            motor.ForceUnground(0f);
-
-            // Remove velocity into the wall
-            currentVelocity = Vector3.ProjectOnPlane(
-                currentVelocity, _wallNormal);
-
-            // Apply velocity
-            currentVelocity += _wallNormal * wallrideJumpForce;
-            currentVelocity += motor.CharacterUp * wallrideJumpForce;
-        }
-    }
-
-    private void HandleAirVelocity(ref Vector3 currentVelocity, float deltaTime)
-    {
             // increment coyote timer
             _timeSinceLastGround += deltaTime;
             
             // move
             if (_requestedMovement.sqrMagnitude > 0.0f)
             {
-                // requested movement projected onto flat plane
+                // requested movement projected onto movement plane
                 Vector3 planarMovement = Vector3.ProjectOnPlane(
                     vector: _requestedMovement,
                     planeNormal: motor.CharacterUp) * _requestedMovement.magnitude;
@@ -335,7 +240,6 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
                 // calc move force
                 Vector3 movementForce = planarMovement * airAcceleration * deltaTime;
 
-                // If moving slower than air speed
                 if (currentPlanarVelocity.magnitude < airSpeed)
                 {
                     // add to current pV for target vel
@@ -356,7 +260,7 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
                     movementForce = constrainedMovementForce;
                     
                 }
-                
+
                 // Prevent air-climbing steep slopes
                 if (motor.GroundingStatus.FoundAnyGround)
                 {
@@ -386,74 +290,9 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
             }
             
             currentVelocity += motor.CharacterUp * effectiveGravity * deltaTime;
-    }
 
-    private void HandleStableGroundVelocity(ref Vector3 currentVelocity, float deltaTime)
-    {
-        //HandleGroundVelocity()
-        // Reset last ground tracker for coyote time
-        _timeSinceLastGround = 0.0f;
-        _ungroundedDueToJump = false;
-        _canWallRide = false;
-        _canWallJump = false;
-        _wallrideTimer = 0f;
-        // Snap requested movement dir to angle of surface char is on
-        Vector3 groundedMovement = motor.GetDirectionTangentToSurface(direction: _requestedMovement,
-            surfaceNormal: motor.GroundingStatus.GroundNormal) * _requestedMovement.magnitude;
+        }
 
-            
-        // Handle slide velocity if we are request slide while on ground
-        HandleSlideVelocity(ref currentVelocity, groundedMovement, deltaTime);
-        
-        // Standing / Crouching movement
-        if (_state.Stance is Stance.Stand or Stance.Crouch)
-            HandleGroundMovement(ref currentVelocity, deltaTime);
-            
-        // Else handle slide slope and steering, as well as swapping back to crouch
-        else
-        {
-            // Friction
-            currentVelocity -= currentVelocity * (slideFriction * deltaTime);
-                
-            // Slope 
-            HandleSlideSlope(ref currentVelocity, deltaTime);
-                
-            // Steering
-            HandleSlideSteering(ref currentVelocity, groundedMovement, deltaTime);
-                
-            // Stop - This is what is responsible for the slide boosting bug | possible feature :D 
-            if (currentVelocity.magnitude < slideEndSpeed)
-            {
-                //Debug.Log("STABLEGROUNDVEL STANCE TO CROUCH");
-                _state.Stance = Stance.Crouch;
-            }
-        }
-    }
-
-    // TODO: readd timer for dashing / stamina system - latter of which is unpreferred
-    public void HandleDashRequest(ref Vector3 currentVelocity, float deltaTime)
-    {
-        if (_requestedDash)
-        {
-            _requestedDash = false;
-            _requestedCrouch = false;
-            _requestedCrouchInAir = false;
-            motor.ForceUnground(time:0f);
-            
-            float currentForwardSpeed = Vector3.Dot(currentVelocity, motor.CharacterForward);
-            float targetForwardSpeed = Mathf.Max(currentForwardSpeed, dashForce);
-            currentVelocity += motor.CharacterForward * (targetForwardSpeed - currentForwardSpeed);
-        }
-    }
-    
-    public void HandleJumpRequest(ref Vector3 currentVel, float deltaTime)
-    {
-        // Remove base jump request if wallriding and can wall jump
-        if (_state.Stance == Stance.Wallride && _canWallJump)
-        {
-            return;
-        }
-        
         if (_requestedJump)
         {
             bool grounded = motor.GroundingStatus.IsStableOnGround;
@@ -467,9 +306,9 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
                 motor.ForceUnground(time: 0f);
                 _ungroundedDueToJump = true;
 
-                float currentVerticalSpeed = Vector3.Dot(currentVel, motor.CharacterUp);
+                float currentVerticalSpeed = Vector3.Dot(currentVelocity, motor.CharacterUp);
                 float targetVerticalSpeed = Mathf.Max(currentVerticalSpeed, jumpSpeed);
-                currentVel += motor.CharacterUp * (targetVerticalSpeed - currentVerticalSpeed);
+                currentVelocity += motor.CharacterUp * (targetVerticalSpeed - currentVerticalSpeed);
             }
             else
             {
@@ -483,7 +322,7 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
 
         }
     }
-    
+
     public void HandleGroundMovement(ref Vector3 currentVel, float deltaTime)
     {
         float speed = _state.Stance is Stance.Stand ? walkSpeed : crouchSpeed;
@@ -499,46 +338,6 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
         _state.Acceleration = moveVelocity - currentVel;
                 
         currentVel = moveVelocity;
-    }
-    
-    private void HandleWallrideVelocity(ref Vector3 currentVelocity, float deltaTime)
-    {
-        ////Debug.Log($"wrR: {_requestedWallride}, wjR: {_requestedWallJump} \ncWR: {_canWallRide}, cWJ: {_canWallJump}\n st: {_state.Stance}");
-        // Increment wall ride timer
-
-
-        HandleWallJumpRequest(ref currentVelocity, deltaTime);
-        
-        _wallrideTimer += deltaTime;
-
-        // Get vertical speed, and target speed
-        float verticalSpeed = Vector3.Dot(currentVelocity, motor.CharacterUp * 0.5f);
-
-        float targetVerticalSpeed = -wallrideSpeed;
-
-        // Calc new vertical speed based on target speed
-        float newVerticalSpeed = Mathf.MoveTowards(
-            verticalSpeed,
-            targetVerticalSpeed,
-            Mathf.Abs(wallrideGravity) * deltaTime
-        );
-
-        currentVelocity += motor.CharacterUp * (newVerticalSpeed - verticalSpeed);
-
-        // Keep player against wall
-        currentVelocity += -_wallNormal * wallrideStickForce * deltaTime;
-
-        
-
-        // End wallride after duration or if there are no walls present
-        if (_wallrideTimer >= wallrideDuration || !_wallrideWallsPresent)
-        {
-            _wallrideTimer = 0f;
-            //Debug.Log("WALLRIDEVEL STANCE TO STAND");
-            _state.Stance = Stance.Stand;
-            _canWallRide = false;
-            _canWallJump = false;
-        }
     }
 
     public void HandleSlideSteering(ref Vector3 currentVel, Vector3 movement, float deltaTime)
@@ -567,42 +366,36 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
     {
         bool moving = movement.sqrMagnitude > 0.0f;
         bool crouching = _state.Stance is Stance.Crouch;
-        bool wasStanding = _lastState.Stance is Stance.Stand;
-        bool wasInAir = _lastState.Grounded;
-                
-        if (moving && crouching && (wasStanding || wasInAir))
-        {
-            //Debug.DrawRay(transform.position, currentVelocity, Color.red, 5.0f);
-            //Debug.DrawRay(transform.position, _lastState.Velocity, Color.green, 5.0f);
-            //Debug.Log("SLIDEVEL STANCE TO SLIDE");
-            _state.Stance = Stance.Slide;
-                    
-            // if landing on stable ground, vel is projected onto a flat plane
-            // KinematicCharacterMotor.HandleVelocityProjection()
-            // 
 
-            if (wasInAir)
+        if (moving && crouching && _crouchPressed)
+        {
+            _state.Stance = Stance.Slide;
+
+            if (_lastState.Grounded)
             {
-                currentVel =
-                    Vector3.ProjectOnPlane(_lastState.Velocity, motor.GroundingStatus.GroundNormal);
+                currentVel = Vector3.ProjectOnPlane(
+                    _lastState.Velocity,
+                    motor.GroundingStatus.GroundNormal);
             }
 
-
             float effectiveSlideStartSpeed = slideStartSpeed;
+
             if (!_lastState.Grounded && !_requestedCrouchInAir)
             {
                 effectiveSlideStartSpeed = 0.0f;
                 _requestedCrouchInAir = false;
             }
-                    
+
             float slideSpeed = Mathf.Max(effectiveSlideStartSpeed, currentVel.magnitude);
+
             currentVel = motor.GetDirectionTangentToSurface(
                 direction: currentVel,
-                surfaceNormal: motor.GroundingStatus.GroundNormal) * slideSpeed; 
-
+                surfaceNormal: motor.GroundingStatus.GroundNormal) * slideSpeed;
+            
+            _crouchPressed = false;
         }
     }
-    
+
     public void BeforeCharacterUpdate(float deltaTime)
     {
         _tempState = _state;
@@ -610,7 +403,6 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
         // Crouch
         if (_requestedCrouch && _state.Stance is Stance.Stand)
         {
-            //Debug.Log("BEFORECHARUPDATE STANCE TO CROUCH");
             _state.Stance = Stance.Crouch;
             motor.SetCapsuleDimensions(radius: motor.Capsule.radius, height: crouchHeight,
                 yOffset: crouchHeight * 0.5f);
@@ -621,16 +413,12 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
     {
         if (!motor.GroundingStatus.IsStableOnGround && _state.Stance is Stance.Slide)
         {
-            //Debug.Log("POSTGROUNDUPDATE STANCE TO CROUCH");
-            _state.Stance = Stance.Stand;
+            _state.Stance = Stance.Crouch;
         }
     }
 
     public void AfterCharacterUpdate(float deltaTime)
     {
-        if (_state.Stance is Stance.Wallride)
-            return;
-        
         // Uncrouch
         if (!_requestedCrouch && _state.Stance is not Stance.Stand)
         {
@@ -650,25 +438,14 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
             }
             else
             {
-                //Debug.Log("AFTERCHAR STANCE TO STAND");
                 _state.Stance = Stance.Stand;
             }
         }
-
 
         // Update state to reflect relevant motor properties
         _state.Grounded = motor.GroundingStatus.IsStableOnGround;
         _state.Velocity = motor.Velocity;
         
-        // if grounded, disable wallride and walljump
-        if (_state.Grounded)
-        {
-            _canWallRide = false;
-            _canWallJump = false;
-        }
-        
-        HandleKillzone();
-        HandleSpawnRelocators();
         // update last state to store char state snapshot at beginning of this update cycle
         _lastState = _tempState;
     }
@@ -678,27 +455,11 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
     public void OnGroundHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint,
         ref HitStabilityReport hitStabilityReport)
     {
+
     }
 
     public void OnMovementHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint,
-        ref HitStabilityReport hitStabilityReport)
-    {
-        // Wallride -------------------------------------------------------
-        // If on ground, do not enable wallride/walljump
-        if (motor.GroundingStatus.IsStableOnGround)
-            return;
-
-        // get wall angle
-        float wallAngle = Vector3.Dot(hitNormal, motor.CharacterUp);
-        
-        // Accept only walls
-        if (Mathf.Abs(wallAngle) < 0.2f && _requestedWallride)
-        {
-            _wallNormal = hitNormal;
-            _canWallRide = true;
-            _canWallJump = true;
-        }
-    }
+        ref HitStabilityReport hitStabilityReport) { }
 
     public void ProcessHitStabilityReport(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, Vector3 atCharacterPosition,
         Quaternion atCharacterRotation, ref HitStabilityReport hitStabilityReport) { }
@@ -718,60 +479,4 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
             motor.BaseVelocity = Vector3.zero;
         }
     }
-    
-    private void HandleKillzone()
-    {
-        //Debug.DrawRay(transform.position, motor.CharacterUp * -1, Color.red);
-        if (Physics.Raycast(transform.position, motor.CharacterUp * -1, 0.4f, killzoneLayer))
-        {
-            _requestedCrouch = false;
-            SetPosition(spawnLocation.position);
-        }
-    }
-
-    private void HandleSpawnRelocators()
-    {
-        if (Physics.Raycast(transform.position, motor.CharacterForward, 1.5f, spawnRelocationLayer, QueryTriggerInteraction.Collide))
-        {
-            ////Debug.Log("Spawn Updated");
-            spawnLocation.position = transform.position;
-        }
-    }
-
-    private void HandleWallRideRayCasts()
-    {
-        bool wallToRight = Physics.Raycast(transform.position, motor.CharacterRight, wallDetectionRange);
-        bool wallToLeft = Physics.Raycast(transform.position, -motor.CharacterRight, wallDetectionRange);
-
-        _state.TouchingLeftWall = wallToLeft;
-        _state.TouchingRightWall = wallToRight;
-        
-        if (wallToLeft && !_state.Grounded || wallToRight && !_state.Grounded)
-        {
-            _wallrideWallsPresent = true;
-            ////Debug.Log("WALL DETECTED");
-        }
-        else
-        {
-            _wallrideWallsPresent = false;
-            ////Debug.Log("NO WALLS");
-        }
-    }
-
-    #if UNITY_EDITOR
-    void OnGUI()
-    {
-        GUILayout.Box($"Wallride Debug\n" +
-                      $"requestedWallride: {_requestedWallride}\n" +
-                      $"requestedWallJump: {_requestedWallJump}\n" +
-                      $"canWallride: {_canWallRide}\n" +
-                      $"canWallJump: {_canWallJump}\n" +
-                      $"wallNormal: {_wallNormal}\n" +
-                      $"wallRideTimer: {_wallrideTimer}\n" +
-                      $"wallRideWalls: {_wallrideWallsPresent}\n" +
-                      $"currentStance: {_state.Stance}");
-        
-       // GUILayout.Box($"Character Input Debug\n $"Wallride: {_debuginput.WallRide}");
-    }
-    #endif
 }

@@ -21,8 +21,8 @@ public class CameraSpring : MonoBehaviour
         transform.localPosition = Vector3.zero;
         Spring(ref _springPosition, ref _springVelocity, transform.position, halfLife, frequency, deltaTime);
         
-        Vector3 localSpringPos = _springPosition - transform.position;
-        float springHeight = Vector3.Dot(localSpringPos, up);
+        var localSpringPos = _springPosition - transform.position;
+        var springHeight = Vector3.Dot(localSpringPos, up);
         
         transform.localEulerAngles = new Vector3(-springHeight * angularDisplacement, 0.0f, 0.0f);
         transform.localPosition = localSpringPos * linearDisplacement;
@@ -37,20 +37,18 @@ public class CameraSpring : MonoBehaviour
     }
 
     // called every tick, use spring physics to affect velocity
-    // calculates the desired velocity and position of a spring end
-    // solves spring motion equations implicitly instead of explicitly
-    
+    // freq = resonation
     private static void Spring(ref Vector3 current, ref Vector3 velocity, Vector3 target, float halfLife,
         float frequency, float timeStep)
     {
         float dampingRatio = -Mathf.Log(0.5f) / (frequency * halfLife);
         float f = 1.0f + 2.0f * timeStep * dampingRatio * frequency;
-        float ww = frequency * frequency;
-        float hww = timeStep * ww;
-        float hhww = timeStep * hww;
-        float detInv = 1.0f / (f + hhww);
-        Vector3 detX = f * current + timeStep * velocity + hhww * target;
-        Vector3 detV = velocity + hww * (target - current);
+        float oo = frequency * frequency;
+        float hoo = timeStep * oo;
+        float hhoo = timeStep * hoo;
+        float detInv = 1.0f / (f + hhoo);
+        Vector3 detX = f * current + timeStep * velocity + hhoo * target;
+        Vector3 detV = velocity + hoo * (target - current);
         current = detX * detInv;
         velocity = detV * detInv;
     }

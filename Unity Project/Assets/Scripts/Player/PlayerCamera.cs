@@ -8,15 +8,13 @@ public struct CameraInput
 
 public class PlayerCamera : MonoBehaviour
 {
-    [SerializeField] private float sensitivity;
+    [SerializeField] private float sensitivity = 0.1f;
     [SerializeField] private float maxY = 90.0f;
     [SerializeField] private float minY = -90.0f;
     [SerializeField] private float controllerSensitivityScalar = 10.0f;
-    [SerializeField] private float wallrideAngle = 30.0f;
 
     private Vector3 _eulerAngles;
     private float _currentSensitivity;
-    public bool isGamepadActive = false;
     
     
     public void Initialize(Transform target)
@@ -30,34 +28,15 @@ public class PlayerCamera : MonoBehaviour
 
         // Set the current sensitivity to 
         _currentSensitivity = sensitivity;
-        
-
-        RenderSettings.skybox.SetFloat("_Rotation", 180 );
-        
-    }
-
-    public void WallRideLean(bool leftWall, bool rightWall, Stance stance)
-    {
-        float targetAngle = 0f;
-        
-        if (leftWall && stance == Stance.Wallride)
-            targetAngle = -wallrideAngle;
-        else if (rightWall && stance == Stance.Wallride)
-            targetAngle = wallrideAngle;
-        
-        _eulerAngles.z = Mathf.LerpAngle(_eulerAngles.z, targetAngle, Time.deltaTime * 5.0f);
-
-        transform.eulerAngles = _eulerAngles;
     }
 
     public void UpdateRotation(CameraInput input)
     {
-        _currentSensitivity = sensitivity;
 
         // If gamepad is being used, scale the sensitivity accordingly
         // This should probably be changed as I dont believe a direct increase in sensitivity is how this should
         // be handled but it works for right now :D -Brandon
-        _currentSensitivity = isGamepadActive ? sensitivity * controllerSensitivityScalar : sensitivity;
+        _currentSensitivity = sensitivity;
         
         // Update euler angles with input
         _eulerAngles += new Vector3(-input.Look.y, input.Look.x) * _currentSensitivity;
