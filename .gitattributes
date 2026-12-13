@@ -19,6 +19,21 @@ Unity Project/Assets/Plugins/FMOD/**/Info.plist text eol=lf
 *.meta merge=unityyamlmerge eol=lf
 *.controller merge=unityyamlmerge eol=lf
 
+# Maya Binary Scenes (Git LFS + File Locking)
+*.mb filter=lfs diff=lfs merge=lfs -text lockable
+
+# Maya ASCII Scenes
+# Treated as text for readable diffs, or add 'lockable' if using LFS locking
+*.ma text eol=lf
+# Alternative if .ma files are very large (uncomment below and comment line above):
+# *.ma filter=lfs diff=lfs merge=lfs -text lockable
+
+# Maya Scripts & Plugins
+*.mel text eol=lf
+*.py text eol=lf
+*.mll binary
+*.so binary
+*.bundle binary
 
 ## git-lfs ##
 

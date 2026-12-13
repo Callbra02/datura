@@ -91,6 +91,10 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
     private bool _ungroundedDueToJump;
 
     private Collider[] _uncrouchOverlapResults;
+    private Collider[] _triggerOverlapResults;
+    
+     [Header("Trigger Layer")]
+     [SerializeField] private LayerMask triggerLayer;
     
     
     public void Initialize()
@@ -100,6 +104,7 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
         _lastState = _state;
         
         _uncrouchOverlapResults = new Collider[8];
+        _triggerOverlapResults = new Collider[8];
         
         // Set character controller to this instance
         motor.CharacterController = this;
@@ -470,6 +475,17 @@ public class PlayerCharacter : MonoBehaviour, ICharacterController
     
     public CharacterState GetState() => _state;
     public CharacterState GetLastState() => _lastState;
+
+    private void HandleTriggerOverlaps()
+    {
+        int hitCount = motor.CharacterOverlap(motor.TransientPosition, motor.TransientRotation, _triggerOverlapResults,
+            triggerLayer, QueryTriggerInteraction.Collide);
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider hit = _triggerOverlapResults[i];
+        }
+    }
 
     public void SetPosition(Vector3 position, bool killVelocity = true)
     {
