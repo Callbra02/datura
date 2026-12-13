@@ -1,6 +1,6 @@
 //Maya ASCII 2025ff03 scene
 //Name: ScaleTestCube.ma
-//Last modified: Sun, Dec 13, 2026 03:09:10 PM
+//Last modified: Sun, Dec 13, 2026 03:42:08 PM
 //Codeset: 1252
 requires maya "2025ff03";
 requires "mtoa" "5.4.5";
@@ -10,12 +10,12 @@ fileInfo "product" "Maya 2025";
 fileInfo "version" "2025";
 fileInfo "cutIdentifier" "202409190603-cbdc5a7e54";
 fileInfo "osv" "Windows 10 Home v2009 (Build: 19045)";
-fileInfo "UUID" "0D830780-46C6-C3D5-0F72-6E8756104975";
+fileInfo "UUID" "0F0FEC83-41A4-E743-CF65-EB8F56837362";
 createNode transform -s -n "persp";
 	rename -uid "C3F72B7C-4C78-AD57-3CC7-729B0378F489";
 	setAttr ".v" no;
-	setAttr ".t" -type "double3" 14.501383231665187 10.87603742374891 14.5013832316652 ;
-	setAttr ".r" -type "double3" -27.938352729602379 44.999999999999972 -5.172681101354183e-14 ;
+	setAttr ".t" -type "double3" -5.8406357147977603 34.131136386076562 46.248534268765802 ;
+	setAttr ".r" -type "double3" -38.138352729602737 -6.1999999999999975 -3.999084139036362e-16 ;
 createNode camera -s -n "perspShape" -p "persp";
 	rename -uid "6F384CCF-4586-C993-1B0A-2A91A4068B1C";
 	setAttr -k off ".v" no;
@@ -23,7 +23,7 @@ createNode camera -s -n "perspShape" -p "persp";
 	setAttr ".ncp" 0.01;
 	setAttr ".fcp" 100000;
 	setAttr ".fd" 0.05;
-	setAttr ".coi" 23.213539611744405;
+	setAttr ".coi" 57.736955413585576;
 	setAttr ".ow" 0.1;
 	setAttr ".imn" -type "string" "persp";
 	setAttr ".den" -type "string" "persp_depth";
@@ -89,9 +89,9 @@ createNode camera -s -n "sideShape" -p "side";
 	setAttr ".o" yes;
 	setAttr ".ai_translator" -type "string" "orthographic";
 createNode transform -n "pCube1";
-	rename -uid "B20C2F28-4FED-6962-8AF0-03857C0B75F6";
+	rename -uid "DA688839-4E4B-7EC7-D74B-238F70DB3030";
 createNode mesh -n "pCubeShape1" -p "pCube1";
-	rename -uid "9BC85FE8-466C-6B82-4BD6-FBAD5B8D0115";
+	rename -uid "E5AB7A9D-4E02-378B-B4DB-5DADCDCFC93B";
 	setAttr -k off ".v";
 	setAttr ".vir" yes;
 	setAttr ".vif" yes;
@@ -166,7 +166,11 @@ createNode script -n "sceneConfigurationScriptNode";
 	setAttr ".b" -type "string" "playbackOptions -min 1 -max 120 -ast 1 -aet 200 ";
 	setAttr ".st" 6;
 createNode polyCube -n "polyCube1";
-	rename -uid "69DBD5F9-4E9F-6243-67BB-C4B3B0881034";
+	rename -uid "9E21A3C9-4EEE-9039-2F30-1FBD9329DFFB";
+	setAttr ".ax" -type "double3" 0 1 0 ;
+	setAttr ".w" 1;
+	setAttr ".h" 1;
+	setAttr ".d" 1;
 	setAttr ".cuv" 4;
 select -ne :time1;
 	setAttr ".o" 1;
